@@ -3,7 +3,7 @@
     "id": "anna",
     "platform": "android",
     "profile": "Retired teacher, 68, low patience with jargon, uses large text.",
-    "goal": "Create an account and set up her first item without help.",
+    "goal": "Create an account with e-mail, pick a presentation template and reach the slide editor without help.",
     "locale": "en-GB",
     "geo": [51.5072, -0.1276],
     "device": {"name": "Small phone, Android 11", "profile": "Nexus 5", "android_api": 30, "font_scale": 1.3, "theme": "light"}
@@ -12,10 +12,19 @@
     "id": "malik",
     "platform": "android",
     "profile": "Student, 21, skips every text, taps fast, dark mode everywhere.",
-    "goal": "Reach the main feature as fast as possible, skipping optional steps.",
+    "goal": "Build a short deck as fast as possible: skip optional steps and get straight to the editor.",
     "locale": "en-US",
     "geo": [40.7128, -74.006],
     "device": {"name": "Pixel 7, Android 14", "profile": "pixel_7", "android_api": 34, "font_scale": 1.0, "theme": "dark"}
+  },
+  {
+    "id": "sari",
+    "platform": "android",
+    "profile": "University student, 22, reads Bahasa Indonesia, makes group-project slides.",
+    "goal": "Sign up, choose a PPT template and start a presentation with the app in Bahasa Indonesia.",
+    "locale": "id-ID",
+    "geo": [-6.2088, 106.8456],
+    "device": {"name": "Pixel 7, Android 14", "profile": "pixel_7", "android_api": 34, "font_scale": 1.0, "theme": "light"}
   },
   {
     "id": "layla",
@@ -39,7 +48,7 @@
     "id": "grace",
     "platform": "android",
     "profile": "Retired nurse, 74, low vision, uses Android's largest font size (200%).",
-    "goal": "Read every screen and complete one task without zooming.",
+    "goal": "Read every screen at 200% font and finish making one slide without zooming.",
     "locale": "en-US",
     "geo": [41.8781, -87.6298],
     "device": {"name": "Pixel 7, Android 14, 200% font", "profile": "pixel_7", "android_api": 34, "font_scale": 2.0, "theme": "light", "increase_contrast": true}
@@ -48,7 +57,7 @@
     "id": "lucia",
     "platform": "android",
     "profile": "Teacher, 47, uses the family tablet, reads Spanish.",
-    "goal": "Use the main feature on the big screen and judge whether the layout uses the space.",
+    "goal": "Use the template gallery on the tablet and start a presentation that uses the big screen.",
     "locale": "es-ES",
     "geo": [40.4168, -3.7038],
     "device": {"name": "Pixel Tablet, Android 14", "profile": "pixel_tablet", "android_api": 34, "font_scale": 1.0, "theme": "light"}
@@ -102,7 +111,7 @@
     "id": "jonas",
     "platform": "ios",
     "profile": "Engineer, 45, uses an iPad with a large accessibility text size.",
-    "goal": "Complete the main task, then try to break it with odd inputs.",
+    "goal": "Open a template on the iPad and edit one slide comfortably with large text.",
     "locale": "de-DE",
     "geo": [52.52, 13.405],
     "device": {"simulator": "iPad Air 11-inch (M2)", "ios": 18, "text_size": "accessibility-extra-large", "theme": "dark"}
@@ -111,10 +120,19 @@
     "id": "noah",
     "platform": "ios",
     "profile": "Sales rep, 41, big iPhone, the largest standard text size, always in a hurry.",
-    "goal": "Do the main task quickly between two meetings.",
+    "goal": "From a fresh install, sign up, create a deck and find where his work is kept after a relaunch.",
     "locale": "en-US",
     "geo": [30.2672, -97.7431],
     "device": {"simulator": "iPhone 16 Pro Max", "ios": 18, "text_size": "extra-extra-extra-large", "theme": "light"}
+  },
+  {
+    "id": "dewi",
+    "platform": "ios",
+    "profile": "Marketing staff, 29, reads Bahasa Indonesia, checks prices before committing.",
+    "goal": "Sign up, pick a template, then look at the subscription screen and its prices without paying.",
+    "locale": "id-ID",
+    "geo": [-6.2088, 106.8456],
+    "device": {"simulator": "iPhone 16", "ios": 18, "text_size": "medium", "theme": "light"}
   },
   {
     "id": "yuki",
