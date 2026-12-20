@@ -57,7 +57,7 @@ on:
         description: "Bug to reproduce instead of exploring: an issue (owner/repo#123 or its URL) or the steps as text. Agents follow it: read it first"
         default: ""
       model:
-        description: "Model: sonnet, opus, haiku (cheapest) or a full Claude id. With llm_base_url, the provider's model name"
+        description: "Model: sonnet, opus, haiku (cheapest) or a full Claude id. With llm_base_url, the provider's model name. codex or codex:<model>: Codex CLI instead of Claude Code, on every platform, key in the OPENAI_API_KEY secret. opencode:<provider>/<model>: OpenCode, Android only, key in the LLM_API_KEY secret"
         default: sonnet
       llm_base_url:
         description: "Optional: any Anthropic-compatible API instead of Claude (OpenRouter, DeepSeek, Kimi, GLM...), key in the LLM_API_KEY secret. Quality depends on how well the model reads screenshots and reasons: docs/cheaper-models.md"
@@ -263,6 +263,21 @@ jobs:
         env: { ARTIFACT_PASSPHRASE: "${{ secrets.ARTIFACT_PASSPHRASE }}" }
         run: openssl enc -d -aes-256-cbc -pbkdf2 -in app.apk.enc -out app.apk -pass env:ARTIFACT_PASSPHRASE
       - run: pip install -q pillow && npm install -g --silent @anthropic-ai/claude-code
+      - name: Codex CLI (model codex:<model>)
+        if: startsWith(inputs.model, 'codex')
+        run: npm install -g --silent @openai/codex@0.174.0   # pinned: permission profiles are in beta
+      - name: OpenCode (model opencode:<provider>/<model>)
+        if: startsWith(inputs.model, 'opencode')
+        # pinned and checked: the permission rules of scripts/opencode_agent.py use OpenCode 2's format,
+        # and npm's opencode-ai package is still on 1.x
+        env:
+          OPENCODE_VERSION: 2.6.4
+          OPENCODE_SHA256: df2551f1e95cb7f2a2582643303693faf09d0cda16689d5f9f7b1ff380bdd170
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/opencode.tar.gz" "https://github.com/anomalyco/opencode/releases/download/v$OPENCODE_VERSION/opencode-linux-x64.tar.gz"
+          echo "$OPENCODE_SHA256  $RUNNER_TEMP/opencode.tar.gz" | sha256sum -c --quiet -
+          mkdir -p "$RUNNER_TEMP/opencode" && tar -xzf "$RUNNER_TEMP/opencode.tar.gz" -C "$RUNNER_TEMP/opencode" opencode
+          echo "$RUNNER_TEMP/opencode" >> "$GITHUB_PATH"
 
       # The emulator resolves DNS through the host (-dns-server 127.0.0.1):
       # dnsmasq answers 0.0.0.0 for blocked hosts, iptables drops their real IPs.
@@ -329,6 +344,8 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
           ANTHROPIC_API_KEY: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.ANTHROPIC_API_KEY || '' }}
+          # Codex CLI only (model codex:<model>): scripts/codex_agent.py gives it to the codex process alone
+          OPENAI_API_KEY: ${{ startsWith(inputs.model, 'codex') && (inputs.replay_traces == '' || inputs.repair != '') && secrets.OPENAI_API_KEY || '' }}
           PERSONA: ${{ matrix.persona }}
           DEVICE: ${{ matrix.device }}
           FONT_SCALE: ${{ matrix.font_scale }}
@@ -408,6 +425,9 @@ jobs:
           brew install -q cameroncooke/axe/axe
           python3 -m pip install -q --break-system-packages pillow
           npm install -g --silent @anthropic-ai/claude-code
+      - name: Codex CLI (model codex:<model>)
+        if: startsWith(inputs.model, 'codex')
+        run: npm install -g --silent @openai/codex@0.174.0   # the version tested with scripts/codex_agent.py
 
       # The simulator uses the Mac's network: /etc/hosts + pf block the hosts.
       - name: Block analytics and ad hosts
@@ -458,6 +478,8 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Codex CLI only (model codex:<model>): scripts/codex_agent.py gives it to the codex process alone
+          OPENAI_API_KEY: ${{ startsWith(inputs.model, 'codex') && secrets.OPENAI_API_KEY || '' }}
           PERSONA: ${{ matrix.persona }}
           TEXT_SIZE: ${{ matrix.text_size }}
           THEME: ${{ matrix.theme }}
@@ -508,6 +530,9 @@ jobs:
           python3 -m pip install -q playwright==1.58.0 pillow
           python3 -m playwright install --with-deps webkit chromium > /dev/null
           npm install -g --silent @anthropic-ai/claude-code
+      - name: Codex CLI (model codex:<model>)
+        if: startsWith(inputs.model, 'codex')
+        run: npm install -g --silent @openai/codex@0.174.0   # the version tested with scripts/codex_agent.py
 
       # The browser also blocks these hosts itself (scripts/web/browser.py), but its routes miss the
       # target of a redirect: /etc/hosts and the firewall close that gap, like on the other runners.
@@ -532,6 +557,8 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Codex CLI only (model codex:<model>): scripts/codex_agent.py gives it to the codex process alone
+          OPENAI_API_KEY: ${{ startsWith(inputs.model, 'codex') && secrets.OPENAI_API_KEY || '' }}
           PERSONA: ${{ matrix.persona }}
           DEVICE: ${{ matrix.device }}
           WEB_DEVICE: ${{ matrix.emulate }}

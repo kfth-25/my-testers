@@ -25,8 +25,11 @@ Android only for now.
 import argparse
 import datetime
 import json
+import os
 import re
+import stat
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -50,12 +53,25 @@ def parse_xml_bytes(data):
 
 
 def parse_screen_xml(path):
-    """Parse a saved screen-tree XML file, refusing DOCTYPE/ENTITY declarations and oversized files."""
+    """Parse a saved screen-tree XML file, refusing symlinks, non-regular files, DOCTYPE/ENTITY declarations, and oversized files."""
     try:
         xml_path = Path(path)
-        if xml_path.stat().st_size > MAX_XML:
+        st = xml_path.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_XML:
             return None
-        return parse_xml_bytes(xml_path.read_bytes())
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+        fd = os.open(xml_path, flags)
+        try:
+            fst = os.fstat(fd)
+            if not stat.S_ISREG(fst.st_mode) or fst.st_size > MAX_XML:
+                return None
+            with os.fdopen(fd, "rb") as handle:
+                fd = None
+                data = handle.read(MAX_XML + 1)
+        finally:
+            if fd is not None:
+                os.close(fd)
+        return parse_xml_bytes(data)
     except OSError:
         return None
 
@@ -438,6 +454,31 @@ def build(log_lines, persona, app_id, now, model=None):
     return trace, {name: text for text, name in values.items()}, skipped
 
 
+def _write_text_atomic(path, text):
+    """Write UTF-8 text atomically via a same-directory temp file and os.replace without following symlinks."""
+    target = Path(path)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=target.parent,
+            prefix=f".{target.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(text)
+        os.replace(tmp_path, target)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("results")
@@ -457,7 +498,8 @@ def main(argv=None):
     persona = {"id": args.persona}
     try:
         known = json.loads(Path(args.personas).read_text(encoding="utf-8"))
-        persona = next((p for p in known if p.get("id") == args.persona), persona)
+        if isinstance(known, list):
+            persona = next((p for p in known if isinstance(p, dict) and p.get("id") == args.persona), persona)
     except (OSError, ValueError):
         pass
     now = args.now or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -466,8 +508,8 @@ def main(argv=None):
     if len(trace["steps"]) < 2:
         print("trace: the agent did nothing that can be replayed, nothing written")
         return 0
-    (results / "trace.json").write_text(json.dumps(trace, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    (results / "trace.params.json").write_text(json.dumps(values, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    _write_text_atomic(results / "trace.json", json.dumps(trace, indent=2, ensure_ascii=False) + "\n")
+    _write_text_atomic(results / "trace.params.json", json.dumps(values, indent=2, ensure_ascii=False) + "\n")
     what = f" ({left_out(skipped)})" if skipped else ""
     again = sum(1 for step in trace["steps"][1:] if step["action"].get("kind") == "launchApp")
     again = f", the app opened again {again} time{'s' if again > 1 else ''} after the agent left it" if again else ""

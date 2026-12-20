@@ -13,7 +13,7 @@ actions and score of each persona) and the improvements by area and impact.
 The summary ends with one line that names the tool, and so do the draft issues and
 the Slack or Discord message. SUMMARY_CREDIT=0 removes it everywhere.
 Usage: python3 scripts/summarize.py <collected_run_dir>"""
-import json, os, re, shutil, subprocess, sys
+import json, math, os, re, shutil, stat, subprocess, sys
 from collections import defaultdict
 from pathlib import Path
 from statistics import median
@@ -51,11 +51,36 @@ Reports (id. [persona, severity, screen] title):
 """
 
 
+def _regular_under(root, path):
+    """Resolved path to a regular file under root with no symlink components inside root, or None."""
+    try:
+        rel = path.relative_to(root)
+    except ValueError:
+        return None
+    cur = root
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return None
+    try:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            return None
+        root_resolved = root.resolve()
+        resolved = path.resolve()
+    except OSError:
+        return None
+    return resolved if root_resolved in resolved.parents else None
+
+
 def per_persona(run_dir):
     """(persona, content of its findings.json) for each persona of a collected run."""
-    for f in sorted(Path(run_dir).glob("*/results/*/findings.json")):
+    root = Path(run_dir)
+    for f in sorted(root.glob("*/results/*/findings.json")):
+        target = _regular_under(root, f)
+        if target is None:
+            continue
         try:
-            data = json.loads(f.read_text(encoding="utf-8"))
+            data = json.loads(target.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if isinstance(data, dict):
@@ -63,7 +88,9 @@ def per_persona(run_dir):
 
 
 def number(x):
-    return x if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+    # json.loads accepts NaN/Infinity, which would print as "nan/10" or "inf actions".
+    ok = isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+    return x if ok else None
 
 
 def text(x, default=""):
@@ -102,8 +129,15 @@ def load_reproduction(run_dir):
             evidence = data.get("evidence") if isinstance(data.get("evidence"), list) else []
             rows.append({"persona": persona, "result": answer if answer in RESULTS else "unclear",
                          "evidence": [str(e) for e in evidence], "note": str(data.get("note") or "").strip()})
-    for b in sorted(Path(run_dir).glob("*/results/bug_report.md")):
-        lines = b.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+    root = Path(run_dir)
+    for b in sorted(root.glob("*/results/bug_report.md")):
+        target = _regular_under(root, b)
+        if target is None:
+            continue
+        try:
+            lines = target.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+        except OSError:
+            continue
         title = lines[0].lstrip("#").strip() if lines else ""
         break
     return rows, title
@@ -213,6 +247,8 @@ def group_by_title(findings):
 
 
 def as_id(x):
+    if isinstance(x, bool):
+        return None
     try:
         return int(x)
     except (TypeError, ValueError):
@@ -241,7 +277,10 @@ def group_with_claude(findings):
     for g in groups if isinstance(groups, list) else []:
         if not isinstance(g, dict):
             continue
-        ids = [i for i in map(as_id, g.get("ids") or []) if i in valid and i not in seen]
+        raw_ids = g.get("ids")
+        if not isinstance(raw_ids, list):
+            continue
+        ids = [i for i in map(as_id, raw_ids) if i in valid and i not in seen]
         if ids:
             seen.update(ids)
             result.append({"title": str(g.get("title") or "").strip(),
@@ -253,7 +292,7 @@ def group_with_claude(findings):
 
 
 def cell(s):
-    return str(s).replace("|", "\\|").replace("\n", " ")
+    return str(s).replace("|", "\\|").replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
 
 
 def render(findings, scores, groups, by_claude, repro=None, walk=None):
@@ -291,7 +330,7 @@ def render(findings, scores, groups, by_claude, repro=None, walk=None):
     extra = (" Class |", "---|") if by_claude else ("", "")
     lines += ["", "| Severity | Issue | Personas | Screen |" + extra[0], "|---|---|---|---|" + extra[1]]
     for r in rows:
-        lines.append(f"| {r['sev']} | {cell(r['title'])} | {len(r['personas'])} ({', '.join(r['personas'])}) "
+        lines.append(f"| {cell(r['sev'])} | {cell(r['title'])} | {len(r['personas'])} ({', '.join(r['personas'])}) "
                      f"| {cell(', '.join(r['screens']))} |" + (f" {r['class']} |" if by_claude else ""))
     if by_claude:
         classes = defaultdict(lambda: [0, set()])
@@ -307,7 +346,7 @@ def render(findings, scores, groups, by_claude, repro=None, walk=None):
             lines += ["", "## Reports behind each grouped issue", ""]
             for r in merged:
                 lines.append(f"- **{cell(r['title'])}**")
-                lines += [f"  - {f['persona']} ({f['severity']}): {f['title']}" for f in r["reports"]]
+                lines += [f"  - {f['persona']} ({cell(f['severity'])}): {cell(f['title'])}" for f in r["reports"]]
     if credit():
         lines += ["", credit()]
     return "\n".join(lines) + "\n"
